@@ -2,10 +2,10 @@
 
 class mf_backup
 {
-	var $id = 0;
-	var $post_type = __CLASS__;
-	var $meta_prefix;
-	var $arr_files = [];
+	public $id = 0;
+	public $post_type = __CLASS__;
+	public $meta_prefix;
+	public $arr_files = [];
 
 	function __construct()
 	{
@@ -53,19 +53,16 @@ class mf_backup
 
 		$arr_data = [];
 
-		$query_where = "";
-
-		if($data['search'] != '')
+		if(!empty($data['search']))
 		{
-			if(is_array($data['search']))
-			{
-				do_log(__FUNCTION__." - Is array: ".var_export($data['search'], true));
-			}
-
-			$query_where = " LIKE '".$data['search']."%'";
+			$wildcard = $wpdb->esc_like($data['search']) . '%';
+			$result = $wpdb->get_results($wpdb->prepare("SHOW TABLES LIKE %s", $wildcard), ARRAY_N);
 		}
 
-		$result = $wpdb->get_results("SHOW TABLES".$query_where, ARRAY_N);
+		else
+		{
+			$result = $wpdb->get_results("SHOW TABLES", ARRAY_N);
+		}
 
 		foreach($result as $r)
 		{
