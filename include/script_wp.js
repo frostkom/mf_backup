@@ -10,7 +10,8 @@ jQuery(function($)
 			type: 'post',
 			dataType: 'json',
 			data: {
-				action: obj.action
+				action: obj.action,
+				_wpnonce: script_backup.ajax_nonce
 			},
 			success: function(data)
 			{

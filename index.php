@@ -3,7 +3,7 @@
 Plugin Name: MF Backup
 Plugin URI: https://github.com/frostkom/mf_backup
 Description: Adds support for backup
-Version: 2.4.37
+Version: 2.4.38
 Licence: GPLv2 or later
 Author: Martin Fors
 Author URI: https://martinfors.se

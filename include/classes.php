@@ -19,30 +19,29 @@ class mf_backup
 		$obj_encryption = new mf_encryption(__CLASS__);
 		$setting_rss_api_key = $obj_encryption->decrypt($setting_rss_api_key, md5(AUTH_KEY));
 
-		if(check_var('authkey') != $setting_rss_api_key)
-		{
-			header("Status: 401 Unauthorized because of key");
+		$authkey = check_var('authkey', 'char');
 
+		if(empty($setting_rss_api_key) || empty($authkey) || !hash_equals($setting_rss_api_key, $authkey))
+		{
+			status_header(401);
 			return false;
 		}
 
-		else
+		$setting_backup_rss_allowed_ips = get_site_option('setting_backup_rss_allowed_ips');
+		$arr_allowed_ips = array_filter(array_map('trim', explode(",", (string)$setting_backup_rss_allowed_ips)));
+
+		if(!empty($arr_allowed_ips))
 		{
-			$setting_backup_rss_allowed_ips = get_site_option('setting_backup_rss_allowed_ips');
-			$arr_setting_backup_rss_allowed_ips = array_map('trim', explode(",", $setting_backup_rss_allowed_ips));
+			$visitor_ip = apply_filters('get_current_visitor_ip', '');
 
-			if(count($arr_setting_backup_rss_allowed_ips) > 0 && !in_array(apply_filters('get_current_visitor_ip', ""), $arr_setting_backup_rss_allowed_ips))
+			if(!in_array($visitor_ip, $arr_allowed_ips, true))
 			{
-				header("Status: 401 Unauthorized because of IP");
-
+				status_header(401);
 				return false;
 			}
-
-			else
-			{
-				return true;
-			}
 		}
+
+		return true;
 	}
 
 	function get_tables_for_select($data = [])
@@ -1390,6 +1389,7 @@ class mf_backup
 
 			mf_enqueue_script('script_backup', $plugin_include_url."script_wp.js", array(
 				'ajax_url' => admin_url('admin-ajax.php'),
+				'ajax_nonce' => wp_create_nonce($this->post_type.'_perform_nonce'),
 				'loading_animation' => apply_filters('get_loading_animation', ''),
 			));
 		}
@@ -1610,15 +1610,20 @@ class mf_backup
 
 	function wp_trash_post($post_id)
 	{
-		global $wpdb;
-
 		if(get_post_type($post_id) == $this->post_type)
 		{
-			$post_meta = get_post_meta($post_id, $this->meta_prefix.'path', true);
+			$file_path = get_post_meta($post_id, $this->meta_prefix.'path', true);
 
-			if($post_meta != '' && file_exists($post_meta))
+			if(!empty($file_path) && file_exists($file_path))
 			{
-				unlink($post_meta);
+				list($upload_path, $upload_url) = get_uploads_folder($this->post_type);
+				$real_upload_path = realpath($upload_path);
+				$real_file_path = realpath($file_path);
+
+				if($real_upload_path && $real_file_path && strpos($real_file_path, $real_upload_path) === 0)
+				{
+					unlink($real_file_path);
+				}
 			}
 		}
 	}
@@ -1632,6 +1637,14 @@ class mf_backup
 
 	function api_backup_perform()
 	{
+		check_ajax_referer($this->post_type.'_perform_nonce');
+
+		if(!current_user_can('manage_options'))
+		{
+			wp_send_json_error(array('message' => __("Permission denied", 'lang_backup')));
+			exit;
+		}
+
 		global $done_text, $error_text;
 
 		$json_output = array(
@@ -1643,7 +1656,6 @@ class mf_backup
 			$done_text = __("I have saved the backup for you", 'lang_backup');
 			$json_output['success'] = true;
 		}
-
 		else
 		{
 			$error_text = __("I could not save the backup for you", 'lang_backup');
@@ -1651,8 +1663,6 @@ class mf_backup
 
 		$json_output['html'] = get_notification();
 
-		header('Content-Type: application/json');
-		echo json_encode($json_output);
-		die();
+		wp_send_json($json_output);
 	}
 }
